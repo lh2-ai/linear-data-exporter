@@ -1,0 +1,4 @@
+# Only the script and requirements go into the image: never secrets or data.
+*
+!linear_data_exporter.py
+!requirements.txt

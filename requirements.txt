@@ -1,0 +1,4 @@
+requests>=2.31,<3
+boto3>=1.34,<2
+# only for the fallback when Linear refuses live schema introspection
+graphql-core>=3.2,<4

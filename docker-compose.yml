@@ -1,0 +1,14 @@
+# docker compose run --rm exporter --check                        key, limits, visible teams, time estimate
+# docker compose run --rm exporter --local-only --max-pages 2     short trial, in the foreground
+# docker compose up -d && docker compose logs -f                  full run, in the background
+services:
+  exporter:
+    build: .
+    image: linear-data-exporter
+    env_file: .env                 # secrets come in at run time, never baked into the image
+    volumes:
+      - ./export-data:/data        # the checkpoint: keep it between runs
+    command: []                    # arguments for `docker compose up`, e.g. ["--steps", "issues,comments"]
+    stop_signal: SIGINT            # `docker compose stop` = one Ctrl+C: finish in-flight requests, save progress
+    stop_grace_period: 3m
+    restart: "no"                  # a finished or failed run stays stopped; run it again to resume
