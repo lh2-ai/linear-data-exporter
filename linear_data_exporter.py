@@ -1505,7 +1505,7 @@ class Exporter:
             "fields": {fd["name"]: fd for fd in fields}, "done": done,
             "counter": Counter_(self.store, f"{ctx.raw}/nested/{list_name}", "batch"),
             "pending": {}, "failed": set(), "lock": threading.Lock(), "skip": None,
-            "rows": Counter(), "batches": 0, "ratio": self.limiter.ratio,
+            "rows": Counter(), "batches": 0, "ratio": 1.0, "ratio_seen": 0,
         }
         self.note(ctx, key, step=step, status="running", parents=len(all_ids),
                   fields=[fd["name"] for fd in fields])
@@ -1585,6 +1585,9 @@ class Exporter:
             # the limiter applies its own learned ratio, so it gets the uncalibrated estimate
             raw, parsed = self.client.query(text, None, raw_est, step, unit)
         except TooComplex as e:
+            if raw_est > 0:
+                with job["lock"]:     # Linear refused it, so the real cost is above its cap: size later batches for that
+                    job["ratio"] = max(job["ratio"], 1.1 * MAX_QUERY_CX / raw_est)
             if len(units) > 1:
                 half = len(units) // 2
                 self.events.emit("SMALLER_PAGE", step, unit, "too complex; splitting the batch in two")
@@ -1610,7 +1613,8 @@ class Exporter:
         if xc and raw_est > 0:
             with job["lock"]:     # smoothed ratio of real to estimated cost, used to size later batches
                 r = xc / raw_est
-                job["ratio"] = r if "ratio" not in job else 0.7 * job["ratio"] + 0.3 * r
+                job["ratio"] = r if not job["ratio_seen"] else 0.7 * job["ratio"] + 0.3 * r
+                job["ratio_seen"] += 1
         n = job["counter"].next()
         self.store.write_text(f"{ctx.raw}/nested/{job['list']}/batch-{n:06d}.json", raw)
         data = parsed.get("data") or {}
